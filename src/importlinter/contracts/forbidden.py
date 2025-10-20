@@ -70,7 +70,7 @@ class ForbiddenContract(Contract):
                     for chain in chains:
                         chain_data = []
                         for importer, imported in [
-                            (chain[i], chain[i + 1]) for i in range(len(chain) - 1)
+                            (chain[i], chain[1 + i]) for i in range(len(chain) - 1)
                         ]:
                             import_details = graph.get_import_details(
                                 importer=importer, imported=imported
