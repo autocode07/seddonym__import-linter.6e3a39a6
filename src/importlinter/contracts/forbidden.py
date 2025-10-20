@@ -27,68 +27,6 @@ class ForbiddenContract(Contract):
     ignore_imports = fields.SetField(subfield=fields.DirectImportField(), required=False)
     allow_indirect_imports = fields.StringField(required=False)
 
-    def check(self, graph: ImportGraph) -> ContractCheck:
-        is_kept = True
-        invalid_chains = []
-
-        helpers.pop_imports(
-            graph, self.ignore_imports if self.ignore_imports else []  # type: ignore
-        )
-
-        self._check_all_modules_exist_in_graph(graph)
-        self._check_external_forbidden_modules(graph)
-
-        # We only need to check for illegal imports for forbidden modules that are in the graph.
-        forbidden_modules_in_graph = [
-            m for m in self.forbidden_modules if m.name in graph.modules  # type: ignore
-        ]
-
-        for source_module in self.source_modules:  # type: ignore
-            for forbidden_module in forbidden_modules_in_graph:
-                subpackage_chain_data = {
-                    "upstream_module": forbidden_module.name,
-                    "downstream_module": source_module.name,
-                    "chains": [],
-                }
-
-                if str(self.allow_indirect_imports).lower() == "true":
-                    chains = {
-                        cast(
-                            Tuple[str, ...],
-                            (str(import_det["importer"]), str(import_det["imported"])),
-                        )
-                        for import_det in graph.get_import_details(
-                            importer=source_module.name, imported=forbidden_module.name
-                        )
-                    }
-                else:
-                    chains = graph.find_shortest_chains(
-                        importer=source_module.name, imported=forbidden_module.name
-                    )
-                if chains:
-                    is_kept = False
-                    for chain in chains:
-                        chain_data = []
-                        for importer, imported in [
-                            (chain[i], chain[i + 1]) for i in range(len(chain) - 1)
-                        ]:
-                            import_details = graph.get_import_details(
-                                importer=importer, imported=imported
-                            )
-                            line_numbers = tuple(j["line_number"] for j in import_details)
-                            chain_data.append(
-                                {
-                                    "importer": importer,
-                                    "imported": imported,
-                                    "line_numbers": line_numbers,
-                                }
-                            )
-                        subpackage_chain_data["chains"].append(chain_data)
-                if subpackage_chain_data["chains"]:
-                    invalid_chains.append(subpackage_chain_data)
-
-        return ContractCheck(kept=is_kept, metadata={"invalid_chains": invalid_chains})
-
     def render_broken_contract(self, check: "ContractCheck") -> None:
         count = 0
         for chains_data in check.metadata["invalid_chains"]:
